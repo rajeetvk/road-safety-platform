@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Build output
+dist/
+.next/
+.expo/
+*.tsbuildinfo
+next-env.d.ts
+expo-env.d.ts
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# AI model and sample video (created by edge/vision/scripts/prepare_assets.py)
+edge/vision/assets/
+
+# Logs, test output, OS and editor files
+*.log
+coverage/
+.DS_Store
+.idea/
+.vscode/
+
+# ESP32 Wi-Fi and MQTT credentials
+edge/proximity-sensor/config.h
+rules_test
+rules_test.exe

@@ -1,0 +1,8 @@
+node_modules
+dist
+.next
+.expo
+.venv
+package-lock.json
+edge/vision
+edge/proximity-sensor

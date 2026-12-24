@@ -1,0 +1,47 @@
+{
+  "name": "road-safety-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered GPS tracking and road safety platform (proof of concept)",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "edge/simulator"
+  ],
+  "scripts": {
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "build:packages": "npm run build -w @road-safety/contracts -w @road-safety/safety-core",
+    "build": "npm run build:packages && npm run build -w @road-safety/api -w @road-safety/dashboard",
+    "db:setup": "npm run build -w @road-safety/api && npm run db:migrate -w @road-safety/api && npm run db:seed -w @road-safety/api",
+    "dev:api": "npm run dev -w @road-safety/api",
+    "dev:dashboard": "npm run dev -w @road-safety/dashboard",
+    "dev:mobile": "npm run start -w @road-safety/mobile",
+    "simulate": "npm run start -w @road-safety/simulator",
+    "demo": "concurrently -k -n api,dashboard,simulator -c blue,magenta,yellow \"npm:dev:api\" \"npm:dev:dashboard\" \"npm:simulate\"",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @road-safety/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@next/eslint-plugin-next": "16.5.3",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
