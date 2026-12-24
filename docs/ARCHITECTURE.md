@@ -69,8 +69,13 @@ position against the open incidents.
 ## Decisions
 
 **Safety decisions are made in the vehicle.** The camera, the side sensors and the
-crash detector decide locally. A warning never waits for the network. The backend
-only informs other people.
+crash detector decide locally, and the buzzer of the side sensors needs no network. The
+driver app gets its warnings through the backend in this version, so it says so when the
+connection is lost. In a real product, the app would connect to the sensors directly.
+
+**Old warnings are not shown to the driver.** A warning that arrives more than 5 seconds
+late goes only to the control room. The clocks of the devices must therefore be right:
+the ESP32 sets its clock from the internet, and the backend logs every late warning.
 
 **One definition for every message.** The schemas in `packages/contracts` validate
 input, give the TypeScript types, and create the API documentation. They cannot
