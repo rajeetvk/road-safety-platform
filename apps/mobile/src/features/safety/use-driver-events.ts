@@ -1,4 +1,5 @@
 import type { Hazard, NearbyAlert, ServerToClientEvents } from '@road-safety/contracts';
+import { mostUrgent } from '@road-safety/safety-core';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -20,21 +21,16 @@ const mergeAlerts = (newer: NearbyAlert[], older: NearbyAlert[]) => [
 /** Receives warnings and nearby alerts for this driver's vehicle. */
 export function useDriverEvents(token: string, onSessionExpired: () => void) {
   const [isConnected, setIsConnected] = useState(false);
-  const [hazard, setHazard] = useState<Hazard | null>(null);
+  /** The latest warning of each sensor, while it is current. */
+  const [hazards, setHazards] = useState<Hazard[]>([]);
   const [alerts, setAlerts] = useState<NearbyAlert[]>([]);
 
   const handleExpired = useEffectEvent(onSessionExpired);
 
   useEffect(() => {
-    let visible: Hazard | null = null;
-    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    const hideTimers = new Set<ReturnType<typeof setTimeout>>();
     /** An alert can arrive just before the list, which does not contain it yet. */
     let raisedSinceConnect: NearbyAlert[] = [];
-    const showHazard = (next: Hazard | null) => {
-      visible = next;
-      setHazard(next);
-    };
-
     const socket: Socket<ServerToClientEvents> = io(API_URL, {
       auth: { token },
       transports: ['websocket'],
@@ -50,12 +46,15 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
       if (reason === 'io server disconnect') handleExpired();
     });
     socket.on('hazard:raised', (raised) => {
-      // A less serious warning must not cover a critical one.
-      if (visible?.severity === 'CRITICAL' && raised.severity !== 'CRITICAL') return;
-      showHazard(raised);
+      const isOtherSensor = ({ side, source }: Hazard) =>
+        side !== raised.side || source !== raised.source;
+      setHazards((current) => [...current.filter(isOtherSensor), raised]);
       vibrate(Haptics.NotificationFeedbackType.Error);
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => showHazard(null), HAZARD_VISIBLE_MS);
+      const timer = setTimeout(() => {
+        hideTimers.delete(timer);
+        setHazards((current) => current.filter(({ id }) => id !== raised.id));
+      }, HAZARD_VISIBLE_MS);
+      hideTimers.add(timer);
     });
     socket.on('alerts:current', (current) => setAlerts(mergeAlerts(raisedSinceConnect, current)));
     socket.on('incident:resolved', (incidentId) =>
@@ -68,10 +67,10 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
     });
 
     return () => {
-      clearTimeout(hideTimer);
+      hideTimers.forEach(clearTimeout);
       socket.disconnect();
     };
   }, [token]);
 
-  return { isConnected, hazard, alerts };
+  return { isConnected, hazard: mostUrgent(hazards), alerts };
 }
