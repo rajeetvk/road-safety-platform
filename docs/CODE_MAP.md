@@ -16,6 +16,7 @@ data flows through it.
 | Step                              | File                                                                                           |
 | --------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Read GPS on the phone and send it | [use-location-tracking.ts](../apps/mobile/src/features/trip/use-location-tracking.ts)          |
+| Keep the screen on during a trip  | [use-screen-on.ts](../apps/mobile/src/features/trip/use-screen-on.ts)                          |
 | Simulated trucks                  | [virtual-vehicle.ts](../edge/simulator/src/virtual-vehicle.ts)                                 |
 | Receive over MQTT                 | [telemetry.mqtt-controller.ts](../apps/api/src/modules/telemetry/telemetry.mqtt-controller.ts) |
 | Receive over REST                 | [telemetry.controller.ts](../apps/api/src/modules/telemetry/telemetry.controller.ts)           |
@@ -136,14 +137,14 @@ Every module in [apps/api/src/modules](../apps/api/src/modules) has the same sha
 
 ## Tests
 
-| What is tested                       | Where                                                                                                                                                            |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Whole backend flow: device to alert  | [safety-flow.e2e-spec.ts](../apps/api/test/safety-flow.e2e-spec.ts)                                                                                              |
-| Crash rule                           | [impact-detector.spec.ts](../packages/safety-core/src/impact-detector.spec.ts)                                                                                   |
-| Side-distance rule (TypeScript, C++) | [side-proximity.spec.ts](../packages/safety-core/src/side-proximity.spec.ts), [proximity_rules_test.cpp](../edge/proximity-sensor/test/proximity_rules_test.cpp) |
-| Camera detection and distance        | [edge/vision/tests](../edge/vision/tests)                                                                                                                        |
-| Message formats                      | [contracts.spec.ts](../packages/contracts/src/contracts.spec.ts)                                                                                                 |
-| Other unit tests                     | Next to the code, as `*.spec.ts`                                                                                                                                 |
+| What is tested                        | Where                                                                                                                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Whole backend flow: device to alert   | [safety-flow.e2e-spec.ts](../apps/api/test/safety-flow.e2e-spec.ts)                                                                                              |
+| Crash rule                            | [impact-detector.spec.ts](../packages/safety-core/src/impact-detector.spec.ts)                                                                                   |
+| Side-distance rule (TypeScript, C++)  | [side-proximity.spec.ts](../packages/safety-core/src/side-proximity.spec.ts), [proximity_rules_test.cpp](../edge/proximity-sensor/test/proximity_rules_test.cpp) |
+| Camera: pictures, detection, distance | [edge/vision/tests](../edge/vision/tests)                                                                                                                        |
+| Message formats                       | [contracts.spec.ts](../packages/contracts/src/contracts.spec.ts)                                                                                                 |
+| Other unit tests                      | Next to the code, as `*.spec.ts`                                                                                                                                 |
 
 ## Where to change something
 
