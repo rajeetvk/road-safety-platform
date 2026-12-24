@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { Redis } from 'ioredis';
 import { runner } from 'node-pg-migrate';
 import { Client } from 'pg';
 import { seedDemoData } from '../src/infrastructure/database/demo-data.js';
@@ -6,7 +7,7 @@ import { seedDemoData } from '../src/infrastructure/database/demo-data.js';
 const TEST_DATABASE = 'road_safety_e2e';
 export const TEST_PASSWORD = 'e2e-only-password';
 
-/** Creates an empty database for the tests, so demo data is never touched. */
+/** Creates empty test databases in PostgreSQL and Redis, so demo data is never touched. */
 export default async function setup(): Promise<void> {
   if (existsSync('../../.env')) process.loadEnvFile('../../.env');
   if (!process.env.DATABASE_URL || !process.env.REDIS_URL) {
@@ -25,6 +26,10 @@ export default async function setup(): Promise<void> {
   redisUrl.pathname = '/1';
   process.env.DATABASE_URL = databaseUrl.href;
   process.env.REDIS_URL = redisUrl.href;
+
+  const redis = new Redis(redisUrl.href);
+  await redis.flushdb();
+  redis.disconnect();
 
   await runner({
     databaseUrl: databaseUrl.href,

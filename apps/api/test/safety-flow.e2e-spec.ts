@@ -98,10 +98,15 @@ describe('safety flow', () => {
     return socket;
   };
 
-  const driveTo = async (vehicleId: string, position: GeoPoint) => {
+  /** Sends a position and waits until the backend has processed it. */
+  const driveTo = async (
+    vehicleId: string,
+    position: GeoPoint,
+    recordedAt = new Date().toISOString(),
+  ) => {
     const seen = vi.fn();
     operatorSocket.on('telemetry:updated', seen);
-    await publish(mqttTopics.telemetry(vehicleId), telemetryAt(position));
+    await publish(mqttTopics.telemetry(vehicleId), { ...telemetryAt(position), recordedAt });
     await vi.waitFor(() =>
       expect(seen).toHaveBeenCalledWith(expect.objectContaining({ vehicleId, position })),
     );
@@ -188,6 +193,14 @@ describe('safety flow', () => {
     expect(data?.vehicleTrack).toEqual([5_000, 5_020, 5_040].map(northOfCrash));
   });
 
+  it('still shows the route after a device sent a time in the future', async () => {
+    await driveTo('TRK-103', northOfCrash(9_000), '2099-01-01T00:00:00.000Z');
+    for (const meters of [5_000, 5_020]) await driveTo('TRK-103', northOfCrash(meters));
+
+    const { data } = await query('{ vehicleTrack(vehicleId: "TRK-103") { lat lng } }');
+    expect(data?.vehicleTrack).toEqual([5_000, 5_020].map(northOfCrash));
+  });
+
   it('forwards a side collision warning to the driver of that vehicle only', async () => {
     const onHazard = vi.fn();
     driverSocket.on('hazard:raised', onHazard);
@@ -205,6 +218,28 @@ describe('safety flow', () => {
 
     await vi.waitFor(() => expect(onHazard).toHaveBeenCalled());
     expect(onHazard.mock.calls).toEqual([[{ ...hazard, vehicleId: 'TRK-101' }]]);
+  });
+
+  it('does not show the driver a warning that arrives late', async () => {
+    const [driver, operator] = [vi.fn(), vi.fn()];
+    driverSocket.on('hazard:raised', driver);
+    operatorSocket.on('hazard:raised', operator);
+    const late: HazardReport = {
+      id: randomUUID(),
+      side: 'RIGHT',
+      severity: 'WARNING',
+      source: 'CAMERA',
+      distanceM: 6,
+      objectLabel: 'car',
+      detectedAt: new Date(Date.now() - 60_000).toISOString(),
+    };
+    await publish(mqttTopics.hazards('TRK-101'), late);
+    await vi.waitFor(() => expect(operator).toHaveBeenCalledOnce());
+
+    const current = { ...late, id: randomUUID(), detectedAt: new Date().toISOString() };
+    await publish(mqttTopics.hazards('TRK-101'), current);
+    await vi.waitFor(() => expect(driver).toHaveBeenCalled());
+    expect(driver.mock.calls).toEqual([[{ ...current, vehicleId: 'TRK-101' }]]);
   });
 
   it('alerts vehicles within 1 km once, including one that arrives later', async () => {

@@ -13,6 +13,11 @@ import { AlertsService } from '../alerts/alerts.service.js';
 import { TokenService } from '../auth/token.service.js';
 
 const OPERATORS_ROOM = 'operators';
+/**
+ * An older warning was sent late, after a lost connection. The danger has passed,
+ * because the vehicle repeats a warning every few seconds while it lasts.
+ */
+const MAX_WARNING_AGE_MS = 5_000;
 const vehicleRoom = (vehicleId: string) => `vehicle:${vehicleId}`;
 
 /** Pushes live events: operators receive all, drivers only their own vehicle's. */
@@ -47,7 +52,11 @@ export class RealtimeGateway implements OnGatewayConnection {
 
   @OnEvent(DomainEvent.HazardRaised)
   onHazard(hazard: Hazard): void {
-    this.toOperatorsAnd(hazard.vehicleId).emit('hazard:raised', hazard);
+    const isCurrent = Date.now() - Date.parse(hazard.detectedAt) <= MAX_WARNING_AGE_MS;
+    const receivers = isCurrent
+      ? this.toOperatorsAnd(hazard.vehicleId)
+      : this.server.to(OPERATORS_ROOM);
+    receivers.emit('hazard:raised', hazard);
   }
 
   @OnEvent(DomainEvent.IncidentReported)

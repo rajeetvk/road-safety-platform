@@ -8,12 +8,12 @@ type HazardRow = Omit<Hazard, 'detectedAt'> & { detectedAt: Date };
 export class HazardsRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  /** Returns false when this hazard was already stored. */
+  /** Returns false when this hazard was already stored. A future time is stored as now. */
   async insert(hazard: Hazard): Promise<boolean> {
     const rows = await this.db.query(
       `INSERT INTO hazards
          (id, vehicle_id, side, severity, source, distance_m, object_label, detected_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, LEAST($8::timestamptz, now()))
        ON CONFLICT (id) DO NOTHING
        RETURNING id`,
       [
