@@ -15,7 +15,7 @@
   ],
   "scripts": {
     "infra:up": "docker compose up -d --wait",
-    "infra:down": "docker compose down",
+    "infra:down": "docker compose --profile app down",
     "build:packages": "npm run build -w @road-safety/contracts -w @road-safety/safety-core",
     "build": "npm run build:packages && npm run build -w @road-safety/api -w @road-safety/dashboard",
     "db:setup": "npm run build -w @road-safety/api && npm run db:migrate -w @road-safety/api && npm run db:seed -w @road-safety/api",
