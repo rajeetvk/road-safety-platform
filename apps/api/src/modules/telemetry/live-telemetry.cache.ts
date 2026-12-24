@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { VehicleTelemetry } from '@road-safety/contracts';
 import { RedisService } from '../../infrastructure/cache/redis.service.js';
 
@@ -7,26 +7,42 @@ const ONLINE_TTL_SECONDS = 30;
 
 const keyFor = (vehicleId: string) => `telemetry:live:${vehicleId}`;
 
-/** The latest reading of each online vehicle. Entries expire on their own. */
+/**
+ * The latest reading of each online vehicle. Entries expire on their own.
+ *
+ * This only decides who is shown as online. When Redis fails, vehicles look
+ * offline, but tracking and alerts must continue, so errors are only logged.
+ */
 @Injectable()
 export class LiveTelemetryCache {
+  private readonly logger = new Logger(LiveTelemetryCache.name);
+
   constructor(private readonly redis: RedisService) {}
 
   async set(telemetry: VehicleTelemetry): Promise<void> {
-    await this.redis.client.set(
-      keyFor(telemetry.vehicleId),
-      JSON.stringify(telemetry),
-      'EX',
-      ONLINE_TTL_SECONDS,
-    );
+    try {
+      await this.redis.client.set(
+        keyFor(telemetry.vehicleId),
+        JSON.stringify(telemetry),
+        'EX',
+        ONLINE_TTL_SECONDS,
+      );
+    } catch (error) {
+      this.logger.warn(`Online status not saved: ${String(error)}`);
+    }
   }
 
   async getMany(vehicleIds: string[]): Promise<Map<string, VehicleTelemetry>> {
     if (vehicleIds.length === 0) return new Map();
-    const values = await this.redis.client.mget(vehicleIds.map(keyFor));
-    const readings = values
-      .filter((value) => value !== null)
-      .map((value) => JSON.parse(value) as VehicleTelemetry);
-    return new Map(readings.map((reading) => [reading.vehicleId, reading]));
+    try {
+      const values = await this.redis.client.mget(vehicleIds.map(keyFor));
+      const readings = values
+        .filter((value) => value !== null)
+        .map((value) => JSON.parse(value) as VehicleTelemetry);
+      return new Map(readings.map((reading) => [reading.vehicleId, reading]));
+    } catch (error) {
+      this.logger.warn(`Online status not available: ${String(error)}`);
+      return new Map();
+    }
   }
 }

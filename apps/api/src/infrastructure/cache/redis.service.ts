@@ -9,11 +9,15 @@ export class RedisService implements OnApplicationShutdown {
   readonly client: Redis;
 
   constructor(config: ConfigService<Env, true>) {
-    this.client = new Redis(config.get('REDIS_URL', { infer: true }));
+    this.client = new Redis(config.get('REDIS_URL', { infer: true }), {
+      // Fail at once instead of making requests wait for Redis to come back.
+      enableOfflineQueue: false,
+      commandTimeout: 1_000,
+    });
     this.client.on('error', (error) => this.logger.error(error.message));
   }
 
-  async onApplicationShutdown(): Promise<void> {
-    await this.client.quit();
+  onApplicationShutdown(): void {
+    this.client.disconnect();
   }
 }
