@@ -19,6 +19,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { RedisService } from '../src/infrastructure/cache/redis.service.js';
 import { TEST_PASSWORD } from './global-setup.js';
 
 /*
@@ -78,12 +79,18 @@ describe('safety flow', () => {
   const publish = (topic: string, payload: unknown) =>
     device.publishAsync(topic, JSON.stringify(payload), { qos: 1 });
 
-  const connectSocket = async (token: string): Promise<Socket<ServerToClientEvents>> => {
+  const connectSocket = async (
+    token: string,
+    listeners: Partial<ServerToClientEvents> = {},
+  ): Promise<Socket<ServerToClientEvents>> => {
     const { port } = app.getHttpServer().address() as AddressInfo;
     const socket: Socket<ServerToClientEvents> = io(`http://127.0.0.1:${port}`, {
       auth: { token },
       transports: ['websocket'],
     });
+    for (const [name, listener] of Object.entries(listeners)) {
+      socket.on(name as keyof ServerToClientEvents, listener);
+    }
     await new Promise<void>((resolve, reject) => {
       socket.once('connect', resolve);
       socket.once('connect_error', reject);
@@ -230,9 +237,66 @@ describe('safety flow', () => {
     // A dashboard that is opened later still sees who was warned.
     const { data } = await query('{ sentAlerts { incidentId vehicleId } }');
     expect(data?.sentAlerts).toEqual([
-      { incidentId: report.id, vehicleId: 'TRK-101' },
       { incidentId: report.id, vehicleId: 'TRK-103' },
+      { incidentId: report.id, vehicleId: 'TRK-101' },
     ]);
+  });
+
+  /** Reports an accident and waits until PHONE-1, which is nearby, was alerted. */
+  const alertPhone = async (): Promise<string> => {
+    const onAlert = vi.fn();
+    operatorSocket.on('alert:raised', onAlert);
+    await driveTo('PHONE-1', northOfCrash(5_000));
+    const report = accident();
+    await publish(mqttTopics.incidents('TRK-102'), report);
+    await driveTo('PHONE-1', northOfCrash(300));
+    await vi.waitFor(() =>
+      expect(onAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          vehicleId: 'PHONE-1',
+          incident: expect.objectContaining({ id: report.id }) as unknown,
+        }),
+      ),
+    );
+    operatorSocket.off('alert:raised', onAlert);
+    return report.id;
+  };
+
+  it('shows a driver the alerts from while they were offline, until resolved', async () => {
+    const incidentId = await alertPhone();
+    const onCurrentAlerts = vi.fn<ServerToClientEvents['alerts:current']>();
+    const onResolved = vi.fn();
+    const { accessToken } = await signIn('phone1');
+    const phoneSocket = await connectSocket(accessToken, {
+      'alerts:current': onCurrentAlerts,
+      'incident:resolved': onResolved,
+    });
+
+    await vi.waitFor(() => expect(onCurrentAlerts).toHaveBeenCalledOnce());
+    const [alerts = []] = onCurrentAlerts.mock.calls[0] ?? [];
+    expect(alerts.map(({ incident }) => incident.id)).toContain(incidentId);
+    expect(alerts.every(({ vehicleId }) => vehicleId === 'PHONE-1')).toBe(true);
+
+    await api()
+      .patch(`/incidents/${incidentId}/status`)
+      .auth(operator.accessToken, { type: 'bearer' })
+      .send({ status: 'RESOLVED' })
+      .expect(200);
+    await vi.waitFor(() => expect(onResolved).toHaveBeenCalledWith(incidentId));
+    phoneSocket.disconnect();
+  });
+
+  it('keeps alerting and showing incidents while Redis is down', async () => {
+    const { client } = app.get(RedisService);
+    client.disconnect();
+    try {
+      const incidentId = await alertPhone();
+      const { data } = await query('{ openIncidents { id } vehicles { id } }');
+      expect(data?.openIncidents).toContainEqual({ id: incidentId });
+      expect(data?.vehicles).toHaveLength(4);
+    } finally {
+      await client.connect();
+    }
   });
 
   it('lets an operator work through an incident, but not backwards', async () => {
