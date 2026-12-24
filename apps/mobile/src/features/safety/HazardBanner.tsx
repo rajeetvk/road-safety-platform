@@ -10,12 +10,19 @@ const SIDE_TEXT: Record<HazardSide, string> = {
 /** Fixed height, so the buttons below do not move when a warning appears. */
 const BANNER_CLASS = 'h-28 items-center justify-center rounded-xl';
 
+interface Props {
+  hazard: Hazard | null;
+  isConnected: boolean;
+}
+
 /** Large collision warning that can be read at a glance. */
-export function HazardBanner({ hazard }: { hazard: Hazard | null }) {
+export function HazardBanner({ hazard, isConnected }: Props) {
   if (!hazard) {
     return (
       <View className={`${BANNER_CLASS} bg-surface`}>
-        <Text className="text-base text-muted">No danger nearby</Text>
+        <Text className="text-base text-muted">
+          {isConnected ? 'No danger nearby' : 'No connection: warnings cannot be shown'}
+        </Text>
       </View>
     );
   }

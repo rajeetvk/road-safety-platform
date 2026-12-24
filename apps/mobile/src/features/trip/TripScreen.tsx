@@ -15,6 +15,13 @@ interface Props {
   onSignOut: () => void;
 }
 
+/** Never says that the position is shared when it is not. */
+function tripStatus(isRunning: boolean, hasPosition: boolean, problem: string | null): string {
+  if (!isRunning) return 'Trip not started';
+  if (problem) return 'Your position is not being shared.';
+  return hasPosition ? 'Trip running. Your position is shared.' : 'Waiting for GPS…';
+}
+
 /** The driver's main screen: connects the sensors, warnings and reports. */
 export function TripScreen({ session, onSignOut }: Props) {
   const [isTripRunning, setIsTripRunning] = useState(false);
@@ -44,11 +51,11 @@ export function TripScreen({ session, onSignOut }: Props) {
         </Pressable>
       </View>
 
-      <HazardBanner hazard={hazard} />
+      <HazardBanner hazard={hazard} isConnected={isConnected} />
 
       <View className="gap-3 rounded-xl bg-surface p-4">
         <Text className="text-sm text-muted">
-          {isTripRunning ? 'Trip running. Your position is shared.' : 'Trip not started'}
+          {tripStatus(isTripRunning, latest !== null, problem)}
         </Text>
         <Text className="text-4xl font-semibold text-ink">
           {latest ? Math.round(latest.speedKmh) : '–'}
@@ -70,6 +77,7 @@ export function TripScreen({ session, onSignOut }: Props) {
 
       <ReportButtons
         isEnabled={latest !== null}
+        isTripRunning={isTripRunning}
         onReport={(type) => {
           if (latest) void report({ type, origin: 'MANUAL', impactG: null }, latest.position);
         }}

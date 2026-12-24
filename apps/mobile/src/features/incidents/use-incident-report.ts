@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { sendIncident } from '../../lib/api-client';
 import type { DriverSession } from '../../lib/driver-session';
 
-const MAX_ATTEMPTS = 5;
+/** Long enough for a tunnel or an area without mobile network. */
+const KEEP_TRYING_MS = 5 * 60_000;
 const RETRY_DELAY_MS = 2_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -29,12 +30,16 @@ export function useIncidentReport({ token, vehicleId }: DriverSession) {
     const name = details.type === 'FIRE' ? 'Fire' : 'Accident';
     setStatus(`Reporting ${name.toLowerCase()}…`);
 
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    const giveUpAt = Date.now() + KEEP_TRYING_MS;
+    while (Date.now() < giveUpAt) {
       try {
         await sendIncident(token, vehicleId, incident);
         setStatus(`${name} reported. The control room has been informed.`);
         return;
       } catch {
+        setStatus(
+          `${name} not sent yet, still trying. If you need help now, call the emergency services.`,
+        );
         await wait(RETRY_DELAY_MS);
       }
     }

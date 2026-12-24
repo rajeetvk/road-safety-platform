@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { API_URL } from '../../config';
 
-const HAZARD_VISIBLE_MS = 4_000;
+/** Longer than the 5 s after which a vehicle repeats a warning that still applies. */
+const HAZARD_VISIBLE_MS = 6_000;
 const MAX_ALERTS = 5;
 
 /** Vibration is a bonus: not every device has it. */
@@ -20,7 +21,13 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
   const handleExpired = useEffectEvent(onSessionExpired);
 
   useEffect(() => {
+    let visible: Hazard | null = null;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    const showHazard = (next: Hazard | null) => {
+      visible = next;
+      setHazard(next);
+    };
+
     const socket: Socket<ServerToClientEvents> = io(API_URL, {
       auth: { token },
       transports: ['websocket'],
@@ -33,10 +40,12 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
       if (reason === 'io server disconnect') handleExpired();
     });
     socket.on('hazard:raised', (raised) => {
-      setHazard(raised);
+      // A less serious warning must not cover a critical one.
+      if (visible?.severity === 'CRITICAL' && raised.severity !== 'CRITICAL') return;
+      showHazard(raised);
       vibrate(Haptics.NotificationFeedbackType.Error);
       clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => setHazard(null), HAZARD_VISIBLE_MS);
+      hideTimer = setTimeout(() => showHazard(null), HAZARD_VISIBLE_MS);
     });
     socket.on('alerts:current', (current) => setAlerts(current.slice(0, MAX_ALERTS)));
     socket.on('incident:resolved', (incidentId) =>
