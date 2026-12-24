@@ -51,11 +51,12 @@ services:
 
   mqtt:
     image: eclipse-mosquitto:2
-    # The password file is created at start-up, so no secret is stored in Git.
+    # The password file is created at every start, so no secret is stored in Git.
     command:
       - sh
       - -c
       - >-
+        rm -f /mosquitto/passwd &&
         mosquitto_passwd -b -c /mosquitto/passwd "$$MQTT_USERNAME" "$$MQTT_PASSWORD" &&
         chown mosquitto /mosquitto/passwd && chmod 600 /mosquitto/passwd &&
         exec mosquitto -c /mosquitto/config/mosquitto.conf
