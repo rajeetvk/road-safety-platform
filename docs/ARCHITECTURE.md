@@ -84,6 +84,13 @@ as calling an ambulance, needs no change in `incidents`.
 keeps one row per ID. The primary key of `incident_alerts` makes sure a vehicle is
 alerted once per incident.
 
+**A lost connection does not lose an alert.** When a driver's phone connects, it first
+gets all alerts that are still open. When an incident is resolved, the alert disappears
+from every phone.
+
+**Only the database is essential.** Redis stores who is online. Without it, vehicles
+look offline after a reload, but tracking, alerts and incidents keep working.
+
 **The simulator uses the real interfaces.** It sends the same MQTT messages and uses
 the same crash rule as a real device, so the demo tests the real path.
 
@@ -104,16 +111,17 @@ with a spatial index, so 1 km is 1 km everywhere and the search stays fast.
 
 ## Path to production
 
-| Topic           | This version                     | Next step                                                                    |
-| --------------- | -------------------------------- | ---------------------------------------------------------------------------- |
-| Devices         | One shared MQTT password         | One certificate per device, TLS, topic rights per vehicle (AWS IoT Core)     |
-| Sign-in         | Own accounts, 8-hour JWT         | OAuth 2.0 provider with refresh tokens. Replaces `token.service.ts`          |
-| Dashboard token | Browser session storage          | HttpOnly cookie                                                              |
-| Push            | Log                              | Firebase class that implements `PushNotifier`                                |
-| Live updates    | One backend process              | Socket.IO Redis adapter and a shared MQTT subscription for several processes |
-| Position data   | One table, no clean-up           | Partition by day, delete or archive old data                                 |
-| Video           | MJPEG on the local network       | WebRTC for remote viewing, recordings of incidents in S3                     |
-| Monitoring      | Logs and `/health`               | OpenTelemetry traces and metrics, shown in Grafana                           |
-| Crash rule      | 4 g impact after driving 20 km/h | Tune with recorded data, and give the driver a few seconds to cancel         |
-| Fire detection  | Button                           | YOLO model trained on fire and smoke                                         |
-| Hosting         | Docker Compose                   | The same images on AWS ECS, with RDS and ElastiCache                         |
+| Topic           | This version                                                                                     | Next step                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Devices         | One shared MQTT password                                                                         | One certificate per device, TLS, topic rights per vehicle (AWS IoT Core)     |
+| Sign-in         | Own accounts, 8-hour JWT                                                                         | OAuth 2.0 provider with refresh tokens. Replaces `token.service.ts`          |
+| Dashboard token | Browser session storage                                                                          | HttpOnly cookie                                                              |
+| Push            | Log                                                                                              | Firebase class that implements `PushNotifier`                                |
+| Live updates    | One backend process                                                                              | Socket.IO Redis adapter and a shared MQTT subscription for several processes |
+| Device messages | Phones repeat a report for about a minute. MQTT messages sent while the backend is down are lost | Persistent MQTT session, so the broker keeps them                            |
+| Position data   | One table, no clean-up                                                                           | Partition by day, delete or archive old data                                 |
+| Video           | MJPEG on the local network                                                                       | WebRTC for remote viewing, recordings of incidents in S3                     |
+| Monitoring      | Logs and `/health`                                                                               | OpenTelemetry traces and metrics, shown in Grafana                           |
+| Crash rule      | 4 g impact after driving 20 km/h                                                                 | Tune with recorded data, and give the driver a few seconds to cancel         |
+| Fire detection  | Button                                                                                           | YOLO model trained on fire and smoke                                         |
+| Hosting         | Docker Compose                                                                                   | The same images on AWS ECS, with RDS and ElastiCache                         |

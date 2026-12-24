@@ -66,13 +66,14 @@ data flows through it.
 
 ### 6. Accident and fire alerts within 1 km
 
-| Step                                   | File                                                                         |
-| -------------------------------------- | ---------------------------------------------------------------------------- |
-| Button to report an accident or a fire | [ReportButtons.tsx](../apps/mobile/src/features/incidents/ReportButtons.tsx) |
-| The 1 km radius (`ALERT_RADIUS_M`)     | [alert.ts](../packages/contracts/src/alert.ts)                               |
-| When to look for vehicles nearby       | [alerts.service.ts](../apps/api/src/modules/alerts/alerts.service.ts)        |
-| **Distance search with PostGIS**       | [alerts.repository.ts](../apps/api/src/modules/alerts/alerts.repository.ts)  |
-| Show the alert to the driver           | [NearbyAlerts.tsx](../apps/mobile/src/features/alerts/NearbyAlerts.tsx)      |
+| Step                                   | File                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Button to report an accident or a fire | [ReportButtons.tsx](../apps/mobile/src/features/incidents/ReportButtons.tsx)                      |
+| The 1 km radius (`ALERT_RADIUS_M`)     | [alert.ts](../packages/contracts/src/alert.ts)                                                    |
+| When to look for vehicles nearby       | [alerts.service.ts](../apps/api/src/modules/alerts/alerts.service.ts)                             |
+| **Distance search with PostGIS**       | [alerts.repository.ts](../apps/api/src/modules/alerts/alerts.repository.ts)                       |
+| Show the alert to the driver           | [NearbyAlerts.tsx](../apps/mobile/src/features/alerts/NearbyAlerts.tsx)                           |
+| Catch up after a lost connection       | `handleConnection` in [realtime.gateway.ts](../apps/api/src/modules/realtime/realtime.gateway.ts) |
 
 ### 7. Emergency notifications
 
