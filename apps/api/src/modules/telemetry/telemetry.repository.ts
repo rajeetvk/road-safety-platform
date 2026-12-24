@@ -9,10 +9,7 @@ const MAX_DRIVEN_STEP_M = 300;
 export class TelemetryRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  /**
-   * Stores the reading and moves the vehicle. Returns false if it is unknown.
-   * A device clock can be wrong, so a time in the future is stored as now.
-   */
+  /** Stores the reading and moves the vehicle. Returns false if it is unknown. */
   async save(telemetry: VehicleTelemetry): Promise<boolean> {
     const { vehicleId, position, speedKmh, headingDeg, recordedAt } = telemetry;
     const rows = await this.db.query(
@@ -24,7 +21,7 @@ export class TelemetryRepository {
          RETURNING vehicles.id
        )
        INSERT INTO telemetry (vehicle_id, position, speed_kmh, heading_deg, recorded_at)
-       SELECT moved.id, point.position, $4, $5, LEAST($6::timestamptz, now()) FROM moved, point
+       SELECT moved.id, point.position, $4, $5, $6 FROM moved, point
        RETURNING id`,
       [vehicleId, position.lng, position.lat, speedKmh, headingDeg, recordedAt],
     );

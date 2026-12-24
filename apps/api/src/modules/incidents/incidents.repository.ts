@@ -21,15 +21,11 @@ function toIncident({ lat, lng, occurredAt, ...row }: IncidentRow): Incident {
 export class IncidentsRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  /**
-   * Returns null when an incident with this id was already stored. A wrong clock
-   * must not stop an accident report, so a future time is stored as now.
-   */
+  /** Returns null when an incident with this id was already stored. */
   async insert(vehicleId: string, report: IncidentReport): Promise<Incident | null> {
     const [row] = await this.db.query<IncidentRow>(
       `INSERT INTO incidents (id, vehicle_id, type, origin, position, impact_g, occurred_at)
-       VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, $7,
-               LEAST($8::timestamptz, now()))
+       VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, $7, $8)
        ON CONFLICT (id) DO NOTHING
        RETURNING ${INCIDENT_COLUMNS}`,
       [

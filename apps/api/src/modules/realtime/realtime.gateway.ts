@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { type OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type {
@@ -8,6 +9,7 @@ import type {
   VehicleTelemetry,
 } from '@road-safety/contracts';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
+import { errorText } from '../../common/error-text.js';
 import { DomainEvent } from '../../common/events/domain-events.js';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { TokenService } from '../auth/token.service.js';
@@ -23,6 +25,8 @@ const vehicleRoom = (vehicleId: string) => `vehicle:${vehicleId}`;
 /** Pushes live events: operators receive all, drivers only their own vehicle's. */
 @WebSocketGateway()
 export class RealtimeGateway implements OnGatewayConnection {
+  private readonly logger = new Logger(RealtimeGateway.name);
+
   @WebSocketServer()
   private readonly server: Server<DefaultEventsMap, ServerToClientEvents>;
 
@@ -39,9 +43,22 @@ export class RealtimeGateway implements OnGatewayConnection {
       await socket.join(OPERATORS_ROOM);
     } else if (user?.vehicleId) {
       await socket.join(vehicleRoom(user.vehicleId));
-      socket.emit('alerts:current', await this.alerts.listForVehicle(user.vehicleId));
+      await this.sendOpenAlerts(socket, user.vehicleId);
     } else {
       socket.disconnect(true);
+    }
+  }
+
+  private async sendOpenAlerts(
+    socket: Socket<DefaultEventsMap, ServerToClientEvents>,
+    vehicleId: string,
+  ): Promise<void> {
+    try {
+      socket.emit('alerts:current', await this.alerts.listForVehicle(vehicleId));
+    } catch (error) {
+      this.logger.error(`Open alerts not sent to ${vehicleId}: ${errorText(error)}`);
+      // Closing only the connection makes the phone connect again, so it tries again.
+      socket.conn.close();
     }
   }
 

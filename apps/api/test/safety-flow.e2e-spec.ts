@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { RedisService } from '../src/infrastructure/cache/redis.service.js';
+import { AlertsService } from '../src/modules/alerts/alerts.service.js';
 import { TEST_PASSWORD } from './global-setup.js';
 
 /*
@@ -319,6 +320,18 @@ describe('safety flow', () => {
       .expect(200);
     await vi.waitFor(() => expect(onResolved).toHaveBeenCalledWith(incidentId));
     phoneSocket.disconnect();
+  });
+
+  it('sends a driver the open alerts later when the database fails at first', async () => {
+    const incidentId = await alertPhone();
+    vi.spyOn(app.get(AlertsService), 'listForVehicle').mockRejectedValueOnce(new Error('down'));
+
+    const current = vi.fn<ServerToClientEvents['alerts:current']>();
+    const phone = await signIn('phone1');
+    const socket = await connectSocket(phone.accessToken, { 'alerts:current': current });
+    await vi.waitFor(() => expect(current).toHaveBeenCalled(), 5_000);
+    socket.disconnect();
+    expect(current.mock.calls[0]?.[0].map(({ incident }) => incident.id)).toContain(incidentId);
   });
 
   it('keeps alerting and showing incidents while Redis is down', async () => {

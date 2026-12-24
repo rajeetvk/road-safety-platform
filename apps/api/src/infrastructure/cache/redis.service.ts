@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
+import { errorText } from '../../common/error-text.js';
 import type { Env } from '../../config/env.js';
 
 @Injectable()
@@ -14,7 +15,7 @@ export class RedisService implements OnApplicationShutdown {
       enableOfflineQueue: false,
       commandTimeout: 1_000,
     });
-    this.client.on('error', (error) => this.logger.error(error.message));
+    this.client.on('error', (error) => this.logger.error(errorText(error)));
   }
 
   onApplicationShutdown(): void {

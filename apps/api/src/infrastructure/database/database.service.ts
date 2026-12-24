@@ -10,7 +10,11 @@ export class DatabaseService implements OnApplicationShutdown {
   private readonly pool: Pool;
 
   constructor(config: ConfigService<Env, true>) {
-    this.pool = new Pool({ connectionString: config.get('DATABASE_URL', { infer: true }) });
+    this.pool = new Pool({
+      connectionString: config.get('DATABASE_URL', { infer: true }),
+      // By default, a request would wait for ever for an unreachable database.
+      connectionTimeoutMillis: 5_000,
+    });
     this.pool.on('error', (error) => this.logger.error(`Idle connection failed: ${error.message}`));
   }
 

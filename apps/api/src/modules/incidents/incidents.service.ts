@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Incident, IncidentReport, IncidentStatus } from '@road-safety/contracts';
+import { notInFuture } from '../../common/device-time.js';
 import { DomainEventBus } from '../../common/events/domain-event-bus.js';
 import { DomainEvent } from '../../common/events/domain-events.js';
 import { canChangeStatus } from './incident-status.js';
@@ -14,7 +15,8 @@ export class IncidentsService {
 
   /** Stores an accident or fire. Sending the same report again has no effect. */
   async report(vehicleId: string, report: IncidentReport): Promise<void> {
-    const incident = await this.repository.insert(vehicleId, report);
+    const occurredAt = notInFuture(report.occurredAt);
+    const incident = await this.repository.insert(vehicleId, { ...report, occurredAt });
     if (incident) this.events.publish(DomainEvent.IncidentReported, incident);
   }
 

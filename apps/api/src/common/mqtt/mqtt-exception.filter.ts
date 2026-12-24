@@ -1,6 +1,7 @@
 import { type ArgumentsHost, Catch, HttpException, Logger } from '@nestjs/common';
 import type { MqttContext } from '@nestjs/microservices';
 import { EMPTY, type Observable } from 'rxjs';
+import { errorText } from '../error-text.js';
 
 /**
  * Logs and drops a device message that cannot be processed.
@@ -19,5 +20,5 @@ export class MqttExceptionFilter {
 
 function describe(exception: unknown): string {
   if (exception instanceof HttpException) return JSON.stringify(exception.getResponse());
-  return exception instanceof Error ? exception.message : String(exception);
+  return errorText(exception);
 }

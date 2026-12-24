@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { VehicleTelemetry } from '@road-safety/contracts';
+import { errorText } from '../../common/error-text.js';
 import { RedisService } from '../../infrastructure/cache/redis.service.js';
 
 /** A vehicle that has been silent for this long is shown as offline. */
@@ -28,7 +29,7 @@ export class LiveTelemetryCache {
         ONLINE_TTL_SECONDS,
       );
     } catch (error) {
-      this.logger.warn(`Online status not saved: ${String(error)}`);
+      this.logger.warn(`Online status not saved: ${errorText(error)}`);
     }
   }
 
@@ -41,7 +42,7 @@ export class LiveTelemetryCache {
         .map((value) => JSON.parse(value) as VehicleTelemetry);
       return new Map(readings.map((reading) => [reading.vehicleId, reading]));
     } catch (error) {
-      this.logger.warn(`Online status not available: ${String(error)}`);
+      this.logger.warn(`Online status not available: ${errorText(error)}`);
       return new Map();
     }
   }
