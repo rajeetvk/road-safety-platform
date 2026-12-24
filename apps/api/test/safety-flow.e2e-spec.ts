@@ -1,0 +1,265 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  type GeoPoint,
+  type HazardReport,
+  type IncidentReport,
+  mqttTopics,
+  type NearbyAlert,
+  type ServerToClientEvents,
+  type TelemetryReport,
+  type TokenResponse,
+} from '@road-safety/contracts';
+import { connectAsync, type MqttClient } from 'mqtt';
+import { io, type Socket } from 'socket.io-client';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { TEST_PASSWORD } from './global-setup.js';
+
+/*
+ * Runs the whole backend against real PostGIS, Redis and Mosquitto:
+ * a device publishes over MQTT, and clients must see the result.
+ */
+
+const CRASH_SITE: GeoPoint = { lat: 28.6315, lng: 77.2195 };
+/** One degree of latitude is about 111.32 km. */
+const northOfCrash = (meters: number): GeoPoint => ({
+  lat: CRASH_SITE.lat + meters / 111_320,
+  lng: CRASH_SITE.lng,
+});
+
+const telemetryAt = (position: GeoPoint): TelemetryReport => ({
+  position,
+  speedKmh: 40,
+  headingDeg: 90,
+  recordedAt: new Date().toISOString(),
+});
+
+const accident = (): IncidentReport => ({
+  id: randomUUID(),
+  type: 'ACCIDENT',
+  origin: 'AUTOMATIC',
+  position: CRASH_SITE,
+  impactG: 6.2,
+  occurredAt: new Date().toISOString(),
+});
+
+describe('safety flow', () => {
+  let app: INestApplication<Server>;
+  let device: MqttClient;
+  let operator: TokenResponse;
+  let driver: TokenResponse;
+  let operatorSocket: Socket<ServerToClientEvents>;
+  let driverSocket: Socket<ServerToClientEvents>;
+
+  const api = () => request(app.getHttpServer());
+
+  const signIn = async (username: string): Promise<TokenResponse> => {
+    const response = await api()
+      .post('/auth/token')
+      .send({ username, password: TEST_PASSWORD })
+      .expect(200);
+    return response.body as TokenResponse;
+  };
+
+  const query = async (text: string, token = operator.accessToken) => {
+    const response = await api()
+      .post('/graphql')
+      .auth(token, { type: 'bearer' })
+      .send({ query: text });
+    return response.body as { data?: Record<string, unknown[]>; errors?: { message: string }[] };
+  };
+
+  const publish = (topic: string, payload: unknown) =>
+    device.publishAsync(topic, JSON.stringify(payload), { qos: 1 });
+
+  const connectSocket = async (token: string): Promise<Socket<ServerToClientEvents>> => {
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const socket: Socket<ServerToClientEvents> = io(`http://127.0.0.1:${port}`, {
+      auth: { token },
+      transports: ['websocket'],
+    });
+    await new Promise<void>((resolve, reject) => {
+      socket.once('connect', resolve);
+      socket.once('connect_error', reject);
+    });
+    return socket;
+  };
+
+  const driveTo = async (vehicleId: string, position: GeoPoint) => {
+    const seen = vi.fn();
+    operatorSocket.on('telemetry:updated', seen);
+    await publish(mqttTopics.telemetry(vehicleId), telemetryAt(position));
+    await vi.waitFor(() =>
+      expect(seen).toHaveBeenCalledWith(expect.objectContaining({ vehicleId, position })),
+    );
+    operatorSocket.off('telemetry:updated', seen);
+  };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = module.createNestApplication();
+    configureApp(app);
+    await app.startAllMicroservices();
+    await app.listen(0);
+
+    device = await connectAsync(process.env.MQTT_URL ?? '', {
+      username: process.env.MQTT_USERNAME,
+      password: process.env.MQTT_PASSWORD,
+    });
+    operator = await signIn('operator');
+    driver = await signIn('driver101');
+    operatorSocket = await connectSocket(operator.accessToken);
+    driverSocket = await connectSocket(driver.accessToken);
+  });
+
+  afterAll(async () => {
+    operatorSocket.disconnect();
+    driverSocket.disconnect();
+    await device.endAsync();
+    await app.close();
+  });
+
+  describe('access control', () => {
+    it('rejects a wrong password and a missing token', async () => {
+      await api().post('/auth/token').send({ username: 'operator', password: 'nope' }).expect(401);
+      await api()
+        .patch(`/incidents/${randomUUID()}/status`)
+        .send({ status: 'RESOLVED' })
+        .expect(401);
+    });
+
+    it('does not let a driver read the fleet or report for another vehicle', async () => {
+      const fleet = await query('{ vehicles { id } }', driver.accessToken);
+      expect(fleet.errors).toBeDefined();
+      expect(fleet.data?.vehicles).toBeUndefined();
+
+      await api()
+        .post('/vehicles/TRK-102/telemetry')
+        .auth(driver.accessToken, { type: 'bearer' })
+        .send(telemetryAt(CRASH_SITE))
+        .expect(403);
+    });
+
+    it('disconnects a WebSocket client without a valid token', async () => {
+      const socket = await connectSocket('not-a-token');
+      await vi.waitFor(() => expect(socket.connected).toBe(false));
+      socket.disconnect();
+    });
+  });
+
+  it('shows a vehicle as online once it sends its position', async () => {
+    await driveTo('TRK-101', northOfCrash(400));
+
+    const { data } = await query('{ vehicles { id liveTelemetry { position { lat lng } } } }');
+    expect(data?.vehicles).toContainEqual({
+      id: 'TRK-101',
+      liveTelemetry: { position: northOfCrash(400) },
+    });
+    expect(data?.vehicles).toContainEqual({ id: 'PHONE-1', liveTelemetry: null });
+  });
+
+  it('accepts the same data from the mobile app over REST', async () => {
+    await api()
+      .post('/vehicles/TRK-101/telemetry')
+      .auth(driver.accessToken, { type: 'bearer' })
+      .send(telemetryAt(northOfCrash(400)))
+      .expect(204);
+  });
+
+  it('returns the driven route without impossible jumps', async () => {
+    for (const meters of [9_000, 5_000, 5_020, 5_040]) {
+      await driveTo('TRK-103', northOfCrash(meters));
+    }
+
+    const { data } = await query('{ vehicleTrack(vehicleId: "TRK-103") { lat lng } }');
+    expect(data?.vehicleTrack).toEqual([5_000, 5_020, 5_040].map(northOfCrash));
+  });
+
+  it('forwards a side collision warning to the driver of that vehicle only', async () => {
+    const onHazard = vi.fn();
+    driverSocket.on('hazard:raised', onHazard);
+    const hazard: HazardReport = {
+      id: randomUUID(),
+      side: 'LEFT',
+      severity: 'CRITICAL',
+      source: 'PROXIMITY_SENSOR',
+      distanceM: 0.4,
+      objectLabel: null,
+      detectedAt: new Date().toISOString(),
+    };
+    await publish(mqttTopics.hazards('TRK-102'), { ...hazard, id: randomUUID() });
+    await publish(mqttTopics.hazards('TRK-101'), hazard);
+
+    await vi.waitFor(() => expect(onHazard).toHaveBeenCalled());
+    expect(onHazard.mock.calls).toEqual([[{ ...hazard, vehicleId: 'TRK-101' }]]);
+  });
+
+  it('alerts vehicles within 1 km once, including one that arrives later', async () => {
+    const alerts: NearbyAlert[] = [];
+    operatorSocket.on('alert:raised', (alert) => alerts.push(alert));
+    const driverAlert = vi.fn();
+    driverSocket.on('alert:raised', driverAlert);
+
+    await driveTo('TRK-101', northOfCrash(990));
+    await driveTo('TRK-103', northOfCrash(1_020));
+
+    const report = accident();
+    await publish(mqttTopics.incidents('TRK-102'), report);
+    await vi.waitFor(() => expect(driverAlert).toHaveBeenCalledOnce());
+    expect(alerts.map(({ vehicleId }) => vehicleId)).toEqual(['TRK-101']);
+    expect(alerts[0]?.distanceM).toBeGreaterThan(950);
+    expect(alerts[0]?.distanceM).toBeLessThan(1_000);
+
+    // The other truck drives into the area.
+    await driveTo('TRK-103', northOfCrash(800));
+    await vi.waitFor(() => expect(alerts).toHaveLength(2));
+    expect(alerts[1]?.vehicleId).toBe('TRK-103');
+
+    // Neither a repeated report nor further driving alerts anyone again.
+    await publish(mqttTopics.incidents('TRK-102'), report);
+    await driveTo('TRK-101', northOfCrash(500));
+    await driveTo('TRK-103', northOfCrash(500));
+    expect(alerts).toHaveLength(2);
+
+    // A dashboard that is opened later still sees who was warned.
+    const { data } = await query('{ sentAlerts { incidentId vehicleId } }');
+    expect(data?.sentAlerts).toEqual([
+      { incidentId: report.id, vehicleId: 'TRK-101' },
+      { incidentId: report.id, vehicleId: 'TRK-103' },
+    ]);
+  });
+
+  it('lets an operator work through an incident, but not backwards', async () => {
+    const report = accident();
+    await publish(mqttTopics.incidents('TRK-102'), report);
+    await vi.waitFor(async () => {
+      const { data } = await query('{ openIncidents { id } }');
+      expect(data?.openIncidents).toContainEqual({ id: report.id });
+    });
+
+    const setStatus = (status: string) =>
+      api()
+        .patch(`/incidents/${report.id}/status`)
+        .auth(operator.accessToken, { type: 'bearer' })
+        .send({ status });
+    await setStatus('ACKNOWLEDGED').expect(200);
+    await setStatus('ACTIVE').expect(409);
+    await setStatus('RESOLVED').expect(200);
+
+    const { data } = await query('{ openIncidents { id } }');
+    expect(data?.openIncidents).not.toContainEqual({ id: report.id });
+  });
+
+  it('ignores malformed and unknown device messages and keeps working', async () => {
+    await device.publishAsync(mqttTopics.telemetry('TRK-101'), 'not json');
+    await publish(mqttTopics.telemetry('TRK-101'), { position: { lat: 999, lng: 0 } });
+    await publish(mqttTopics.telemetry('UNKNOWN-1'), telemetryAt(CRASH_SITE));
+    await driveTo('TRK-101', northOfCrash(450));
+  });
+});
