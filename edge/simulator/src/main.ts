@@ -11,7 +11,10 @@ const { MQTT_URL, MQTT_USERNAME, MQTT_PASSWORD } = process.env;
 if (!MQTT_URL) throw new Error('MQTT_URL is not set. Copy .env.example to .env first.');
 
 const client = connect(MQTT_URL, { username: MQTT_USERNAME, password: MQTT_PASSWORD });
-client.on('error', (error) => console.error(`MQTT: ${error.message}`));
+client.on('error', ({ message }) =>
+  // A refused connection has no message of its own.
+  console.error(`MQTT: ${message || 'broker not reachable. Start it with: npm run infra:up'}`),
+);
 
 const publish: Publish = (topic, payload, qos) => {
   // Old positions are useless after a reconnect, so only queue important messages.
