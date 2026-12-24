@@ -6,11 +6,16 @@ import { API_URL } from '../../config';
 
 /** Longer than the 5 s after which a vehicle repeats a warning that still applies. */
 const HAZARD_VISIBLE_MS = 6_000;
-const MAX_ALERTS = 5;
 
 /** Vibration is a bonus: not every device has it. */
 const vibrate = (type: Haptics.NotificationFeedbackType) =>
   void Haptics.notificationAsync(type).catch(() => undefined);
+
+/** Newest first, and each incident once. */
+const mergeAlerts = (newer: NearbyAlert[], older: NearbyAlert[]) => [
+  ...newer,
+  ...older.filter((alert) => !newer.some(({ incident }) => incident.id === alert.incident.id)),
+];
 
 /** Receives warnings and nearby alerts for this driver's vehicle. */
 export function useDriverEvents(token: string, onSessionExpired: () => void) {
@@ -23,6 +28,8 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
   useEffect(() => {
     let visible: Hazard | null = null;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    /** An alert can arrive just before the list, which does not contain it yet. */
+    let raisedSinceConnect: NearbyAlert[] = [];
     const showHazard = (next: Hazard | null) => {
       visible = next;
       setHazard(next);
@@ -33,7 +40,10 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
       transports: ['websocket'],
     });
 
-    socket.on('connect', () => setIsConnected(true));
+    socket.on('connect', () => {
+      raisedSinceConnect = [];
+      setIsConnected(true);
+    });
     socket.on('disconnect', (reason) => {
       setIsConnected(false);
       // The server only closes a connection itself when the token is not valid.
@@ -47,12 +57,13 @@ export function useDriverEvents(token: string, onSessionExpired: () => void) {
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => showHazard(null), HAZARD_VISIBLE_MS);
     });
-    socket.on('alerts:current', (current) => setAlerts(current.slice(0, MAX_ALERTS)));
+    socket.on('alerts:current', (current) => setAlerts(mergeAlerts(raisedSinceConnect, current)));
     socket.on('incident:resolved', (incidentId) =>
       setAlerts((current) => current.filter(({ incident }) => incident.id !== incidentId)),
     );
     socket.on('alert:raised', (alert) => {
-      setAlerts((current) => [alert, ...current].slice(0, MAX_ALERTS));
+      raisedSinceConnect = mergeAlerts([alert], raisedSinceConnect);
+      setAlerts((current) => mergeAlerts([alert], current));
       vibrate(Haptics.NotificationFeedbackType.Warning);
     });
 

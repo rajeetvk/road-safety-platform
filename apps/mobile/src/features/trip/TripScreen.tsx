@@ -9,6 +9,7 @@ import { useCrashDetection } from '../safety/use-crash-detection';
 import { useDriverEvents } from '../safety/use-driver-events';
 import { LiveVideo } from '../video/LiveVideo';
 import { useLocationTracking } from './use-location-tracking';
+import { useScreenOn } from './use-screen-on';
 
 interface Props {
   session: DriverSession;
@@ -30,6 +31,7 @@ export function TripScreen({ session, onSignOut }: Props) {
   const { isConnected, hazard, alerts } = useDriverEvents(session.token, onSignOut);
   const { latest, problem } = useLocationTracking(session, isTripRunning);
   const { status, report } = useIncidentReport(session);
+  useScreenOn(isTripRunning);
 
   useCrashDetection(isTripRunning, latest?.speedKmh ?? 0, (impactG) => {
     if (!latest) return;
@@ -73,8 +75,6 @@ export function TripScreen({ session, onSignOut }: Props) {
         </Pressable>
       </View>
 
-      <NearbyAlerts alerts={alerts} />
-
       <ReportButtons
         isEnabled={latest !== null}
         isTripRunning={isTripRunning}
@@ -87,6 +87,9 @@ export function TripScreen({ session, onSignOut }: Props) {
           {status}
         </Text>
       )}
+
+      {/* Below the report buttons, so a long list never pushes them off the screen. */}
+      <NearbyAlerts alerts={alerts} />
 
       <View className="gap-2">
         <Pressable
