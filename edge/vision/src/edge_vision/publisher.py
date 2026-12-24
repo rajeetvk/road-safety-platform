@@ -21,6 +21,8 @@ class HazardPublisher:
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         self._client.username_pw_set(username, password)
         self._client.max_queued_messages_set(100)
+        # The default waits up to two minutes after a long time without a connection.
+        self._client.reconnect_delay_set(min_delay=1, max_delay=5)
         self._client.on_connect = self._on_connect
         self._client.connect_async(address.hostname or "localhost", address.port or 1883)
 
