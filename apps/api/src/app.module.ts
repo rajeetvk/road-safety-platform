@@ -24,7 +24,11 @@ import { VehiclesModule } from './modules/vehicles/vehicles.module.js';
       envFilePath: '../../.env',
       validationSchema: envSchema,
     }),
-    GraphQLModule.forRoot<ApolloDriverConfig>({ driver: ApolloDriver, autoSchemaFile: true }),
+    GraphQLModule.forRoot<ApolloDriverConfig>({
+      driver: ApolloDriver,
+      autoSchemaFile: true,
+      includeStacktraceInErrorResponses: false,
+    }),
     DomainEventsModule,
     InfrastructureModule,
     // Features

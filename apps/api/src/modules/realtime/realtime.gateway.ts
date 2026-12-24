@@ -69,11 +69,17 @@ export class RealtimeGateway implements OnGatewayConnection {
 
   @OnEvent(DomainEvent.HazardRaised)
   onHazard(hazard: Hazard): void {
-    const isCurrent = Date.now() - Date.parse(hazard.detectedAt) <= MAX_WARNING_AGE_MS;
-    const receivers = isCurrent
-      ? this.toOperatorsAnd(hazard.vehicleId)
-      : this.server.to(OPERATORS_ROOM);
-    receivers.emit('hazard:raised', hazard);
+    const ageMs = Date.now() - Date.parse(hazard.detectedAt);
+    if (ageMs <= MAX_WARNING_AGE_MS) {
+      this.toOperatorsAnd(hazard.vehicleId).emit('hazard:raised', hazard);
+      return;
+    }
+    this.server.to(OPERATORS_ROOM).emit('hazard:raised', hazard);
+    // A device clock that is slow has the same effect, and nobody would notice it.
+    this.logger.warn(
+      `Warning from ${hazard.vehicleId} is ${Math.round(ageMs / 1000)} s old and was not shown ` +
+        'to the driver. If this happens all the time, check the clock of the device.',
+    );
   }
 
   @OnEvent(DomainEvent.IncidentReported)
