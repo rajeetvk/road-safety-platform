@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Road Safety Driver",
+    "slug": "road-safety-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.roadsafety.driver"
+    },
+    "android": {
+      "package": "com.roadsafety.driver",
+      "adaptiveIcon": {
+        "backgroundColor": "#191919",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Your position is shared with the control room while a trip is running."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Motion is used to detect an accident automatically."
+        }
+      ]
+    ]
+  }
+}
