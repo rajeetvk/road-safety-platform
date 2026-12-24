@@ -89,7 +89,7 @@ export function TripScreen({ session, onSignOut }: Props) {
       )}
 
       {/* Below the report buttons, so a long list never pushes them off the screen. */}
-      <NearbyAlerts alerts={alerts} />
+      <NearbyAlerts alerts={alerts} isConnected={isConnected} />
 
       <View className="gap-2">
         <Pressable
