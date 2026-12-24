@@ -39,8 +39,8 @@ data flows through it.
 | Camera: side, distance and danger level | [hazards.py](../edge/vision/src/edge_vision/hazards.py)                 |
 | Camera: send the warning                | [publisher.py](../edge/vision/src/edge_vision/publisher.py)             |
 | Side sensors: measure, buzzer, send     | [proximity-sensor.ino](../edge/proximity-sensor/proximity-sensor.ino)   |
-| Side sensors: danger limits (ESP32)     | [proximity_rules.h](../edge/proximity-sensor/proximity_rules.h)         |
-| Side sensors: danger limits (simulator) | [side-proximity.ts](../packages/safety-core/src/side-proximity.ts)      |
+| Side sensors: when to warn (ESP32)      | [proximity_rules.h](../edge/proximity-sensor/proximity_rules.h)         |
+| Side sensors: when to warn (simulator)  | [side-proximity.ts](../packages/safety-core/src/side-proximity.ts)      |
 | Receive and store                       | [modules/hazards](../apps/api/src/modules/hazards)                      |
 | Show it to the driver                   | [HazardBanner.tsx](../apps/mobile/src/features/safety/HazardBanner.tsx) |
 | Show it in the control room             | [HazardFeed.tsx](../apps/dashboard/src/features/hazards/HazardFeed.tsx) |

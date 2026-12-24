@@ -20,10 +20,22 @@ int main() {
     check(echoToMeters(0, 4.0f) == 4.0f, "no echo means nothing in range");
 
     SideMonitor side;
-    check(side.update(0.9f) == Severity::Warning, "reports an approaching object");
-    check(side.update(0.8f) == Severity::None, "does not repeat the same level");
-    check(side.update(0.4f) == Severity::Critical, "reports when it gets worse");
-    check(side.update(3.0f) == Severity::None, "a clear side is not reported");
-    check(side.update(0.9f) == Severity::Warning, "reports the next object again");
+    check(side.update(0.9f, 0) == Severity::Warning, "reports an approaching object");
+    check(side.update(0.8f, 60) == Severity::None, "does not report every reading");
+    check(side.update(0.4f, 120) == Severity::Critical, "reports when it gets worse");
+    check(side.update(0.4f, 5119) == Severity::None, "waits before it repeats");
+    check(side.update(0.4f, 5120) == Severity::Critical, "repeats while the object stays close");
+    check(side.update(3.0f, 5180) == Severity::None, "a clear side is not reported");
+    check(side.current() == Severity::None, "a clear side stops the buzzer");
+
+    SideMonitor flicker;
+    flicker.update(0.99f, 0);
+    flicker.update(1.01f, 60);
+    check(flicker.update(0.99f, 120) == Severity::None, "stays quiet around the limit");
+
+    SideMonitor longRunning;
+    longRunning.update(0.4f, static_cast<unsigned long>(-1000));
+    check(longRunning.update(0.4f, 3999) == Severity::None, "waits when millis() restarts");
+    check(longRunning.update(0.4f, 4000) == Severity::Critical, "repeats when millis() restarts");
     return 0;
 }

@@ -46,7 +46,7 @@ float measureMeters(const Side &side) {
 
 // Random UUID (version 4). The backend uses it to ignore repeated messages.
 void writeUuid(char *out, size_t size) {
-    const uint32_t a = esp_random(), b = esp_random(), c = esp_random(), d = esp_random();
+    const unsigned a = esp_random(), b = esp_random(), c = esp_random(), d = esp_random();
     snprintf(out, size, "%08x-%04x-4%03x-%04x-%04x%08x", a, b >> 16, b & 0xfff,
              0x8000 | (c >> 16 & 0x3fff), c & 0xffff, d);
 }
@@ -113,16 +113,23 @@ void setup() {
     xTaskCreatePinnedToCore(networkTask, "network", 8192, nullptr, 1, nullptr, 0);
 }
 
+// Looks at both sides, so a clear left side does not interrupt a warning on the right.
+bool isAnySideCritical() {
+    for (const Side &side : sides) {
+        if (side.monitor.current() == Severity::Critical) return true;
+    }
+    return false;
+}
+
 void loop() {
-    bool danger = false;
     for (Side &side : sides) {
         const float distanceM = measureMeters(side);
-        const Severity toReport = side.monitor.update(distanceM);
-        danger = danger || side.monitor.current() == Severity::Critical;
-        digitalWrite(BUZZER_PIN, danger ? HIGH : LOW);
+        const unsigned long nowMs = millis();
+        const Severity toReport = side.monitor.update(distanceM, nowMs);
+        digitalWrite(BUZZER_PIN, isAnySideCritical() ? HIGH : LOW);
 
         if (toReport != Severity::None) {
-            const HazardEvent event{side.name, toReport, distanceM, millis()};
+            const HazardEvent event{side.name, toReport, distanceM, nowMs};
             // Never wait: when the queue is full, the buzzer still works.
             xQueueSend(hazardQueue, &event, 0);
         }

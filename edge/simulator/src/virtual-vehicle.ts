@@ -6,7 +6,7 @@ import {
   mqttTopics,
   type TelemetryReport,
 } from '@road-safety/contracts';
-import { classifySideClearance, ImpactDetector } from '@road-safety/safety-core';
+import { ImpactDetector, SideMonitor } from '@road-safety/safety-core';
 import { positionOnLoop } from './geo.js';
 
 /** Sends one message. The simulator uses MQTT; tests collect the messages. */
@@ -36,7 +36,7 @@ export class VirtualVehicle {
   readonly id: string;
   private readonly impactDetector = new ImpactDetector();
   private readonly clearanceM: Record<Side, number> = { LEFT: CLEAR_ROAD_M, RIGHT: CLEAR_ROAD_M };
-  private readonly lastSeverity: Record<Side, string | null> = { LEFT: null, RIGHT: null };
+  private readonly sideMonitors = { LEFT: new SideMonitor(), RIGHT: new SideMonitor() };
   private travelledM: number;
   private stoppedUntilMs = 0;
   private crashPending = false;
@@ -76,15 +76,15 @@ export class VirtualVehicle {
 
     this.checkSides(nowMs);
     this.checkMotion(nowMs, speedKmh);
+    // A crash in this tick stops the vehicle at once.
     this.sendTelemetry(nowMs, nowMs < this.stoppedUntilMs ? 0 : speedKmh);
   }
 
   private checkSides(nowMs: number): void {
     for (const side of ['LEFT', 'RIGHT'] as const) {
       const distanceM = this.clearanceM[side];
-      const severity = classifySideClearance(distanceM);
-      // Warn when the danger level changes, not on every reading.
-      if (severity && severity !== this.lastSeverity[side]) {
+      const severity = this.sideMonitors[side].update(distanceM, nowMs);
+      if (severity) {
         const hazard: HazardReport = {
           id: randomUUID(),
           side,
@@ -96,7 +96,6 @@ export class VirtualVehicle {
         };
         this.publish(mqttTopics.hazards(this.id), hazard, 1);
       }
-      this.lastSeverity[side] = severity;
     }
   }
 
