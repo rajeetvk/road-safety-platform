@@ -1,0 +1,71 @@
+import type { Incident, VehicleTelemetry } from '@road-safety/contracts';
+import { describe, expect, it } from 'vitest';
+import { EMPTY_FLEET, fleetReducer, isOnline } from './fleet-state';
+
+const telemetry: VehicleTelemetry = {
+  vehicleId: 'TRK-101',
+  position: { lat: 28.63, lng: 77.22 },
+  speedKmh: 45,
+  headingDeg: 90,
+  recordedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const incident: Incident = {
+  id: 'incident-1',
+  vehicleId: 'TRK-102',
+  type: 'ACCIDENT',
+  origin: 'AUTOMATIC',
+  status: 'ACTIVE',
+  position: { lat: 28.61, lng: 77.23 },
+  impactG: 6.2,
+  occurredAt: '2026-01-01T00:00:00.000Z',
+};
+
+const loaded = fleetReducer(EMPTY_FLEET, {
+  type: 'snapshotLoaded',
+  nowMs: 0,
+  snapshot: {
+    vehicles: [
+      { id: 'TRK-101', name: 'Truck', plateNumber: 'X', videoUrl: null, liveTelemetry: null },
+    ],
+    openIncidents: [],
+    recentHazards: [],
+    sentAlerts: [],
+  },
+});
+
+describe('fleetReducer', () => {
+  it('marks a vehicle online when it sends a position, and offline after silence', () => {
+    const { vehicles } = fleetReducer(loaded, {
+      type: 'telemetryReceived',
+      telemetry,
+      nowMs: 1_000,
+    });
+    const [vehicle] = vehicles;
+    if (!vehicle) throw new Error('vehicle missing');
+    expect(vehicle.liveTelemetry).toEqual(telemetry);
+    expect(isOnline(vehicle, 30_999)).toBe(true);
+    expect(isOnline(vehicle, 31_000)).toBe(false);
+  });
+
+  it('adds an incident once, updates it, and removes it with its alerts when resolved', () => {
+    let state = fleetReducer(loaded, { type: 'incidentChanged', incident });
+    state = fleetReducer(state, {
+      type: 'alertRaised',
+      alert: { vehicleId: 'TRK-101', distanceM: 620, incident },
+    });
+    state = fleetReducer(state, {
+      type: 'incidentChanged',
+      incident: { ...incident, status: 'ACKNOWLEDGED' },
+    });
+    expect(state.incidents.map(({ status }) => status)).toEqual(['ACKNOWLEDGED']);
+    expect(state.sentAlerts).toHaveLength(1);
+
+    state = fleetReducer(state, {
+      type: 'incidentChanged',
+      incident: { ...incident, status: 'RESOLVED' },
+    });
+    expect(state.incidents).toEqual([]);
+    expect(state.sentAlerts).toEqual([]);
+  });
+});

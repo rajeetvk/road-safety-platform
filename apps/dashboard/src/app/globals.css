@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-page: #0f0f0f;
+  --color-surface: #191919;
+  --color-raised: #242424;
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-ink: #efefef;
+  --color-muted: #9c9c9c;
+  --color-accent: #6aa9ff;
+
+  /* Status colours. Always shown together with an icon or text. */
+  --color-good: #0aac23;
+  --color-warning: #fbb315;
+  --color-critical: #dc3c3d;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* OpenStreetMap only has light tiles, so darken them to match the page. */
+.leaflet-container .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.5);
+}
+.leaflet-container {
+  background: var(--color-surface);
+}
