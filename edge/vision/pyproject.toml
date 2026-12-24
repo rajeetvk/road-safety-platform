@@ -1,0 +1,35 @@
+[project]
+name = "edge-vision"
+version = "0.1.0"
+description = "On-vehicle camera AI: detects road users and warns about collisions"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "numpy>=2.0",
+    "onnxruntime>=1.20",
+    "opencv-python-headless>=4.10,<5",
+    "paho-mqtt>=2.1",
+    "pydantic-settings>=2.6",
+    "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "ruff>=0.8"]
+# Only needed once, to convert the PyTorch model to ONNX.
+export = ["onnx>=1.17", "ultralytics>=8.4"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ANN", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
