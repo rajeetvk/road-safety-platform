@@ -29,7 +29,7 @@ struct HazardEvent {
     const char *side;
     Severity severity;
     float distanceM;
-    timeval detectedAt;
+    unsigned long measuredAtMs;
 };
 
 Side sides[] = {{"LEFT", 18, 19, {}}, {"RIGHT", 22, 23, {}}};
@@ -56,9 +56,15 @@ void publishHazard(PubSubClient &mqtt, const HazardEvent &event) {
     char id[37];
     writeUuid(id, sizeof(id));
 
+    timeval now;
+    gettimeofday(&now, nullptr);
+    const int64_t nowMs = static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_usec / 1000;
+    const int64_t detectedAtMs = nowMs - (millis() - event.measuredAtMs);
+    const time_t seconds = detectedAtMs / 1000;
+
     char time[21];
     tm utc;
-    gmtime_r(&event.detectedAt.tv_sec, &utc);
+    gmtime_r(&seconds, &utc);
     strftime(time, sizeof(time), "%Y-%m-%dT%H:%M:%S", &utc);
 
     char message[256];
@@ -66,9 +72,12 @@ void publishHazard(PubSubClient &mqtt, const HazardEvent &event) {
              "{\"id\":\"%s\",\"side\":\"%s\",\"severity\":\"%s\",\"source\":\"PROXIMITY_SENSOR\","
              "\"distanceM\":%.2f,\"detectedAt\":\"%s.%03ldZ\"}",
              id, event.side, event.severity == Severity::Critical ? "CRITICAL" : "WARNING",
-             event.distanceM, time, static_cast<long>(event.detectedAt.tv_usec / 1000));
+             event.distanceM, time, static_cast<long>(detectedAtMs % 1000));
     mqtt.publish("vehicles/" VEHICLE_ID "/hazards", message);
 }
+
+// False until the internet time has arrived. Before that, the year is 1970.
+bool isClockSet() { return time(nullptr) > 1700000000; }
 
 void networkTask(void *) {
     WiFiClient network;
@@ -79,7 +88,7 @@ void networkTask(void *) {
     configTime(0, 0, "pool.ntp.org");
 
     for (;;) {
-        if (WiFi.status() != WL_CONNECTED ||
+        if (WiFi.status() != WL_CONNECTED || !isClockSet() ||
             (!mqtt.connected() &&
              !mqtt.connect("proximity-" VEHICLE_ID, MQTT_USERNAME, MQTT_PASSWORD))) {
             vTaskDelay(pdMS_TO_TICKS(1000));
@@ -113,8 +122,7 @@ void loop() {
         digitalWrite(BUZZER_PIN, danger ? HIGH : LOW);
 
         if (toReport != Severity::None) {
-            HazardEvent event{side.name, toReport, distanceM, {}};
-            gettimeofday(&event.detectedAt, nullptr);
+            const HazardEvent event{side.name, toReport, distanceM, millis()};
             // Never wait: when the queue is full, the buzzer still works.
             xQueueSend(hazardQueue, &event, 0);
         }
