@@ -1,6 +1,6 @@
-import type { Incident, VehicleTelemetry } from '@road-safety/contracts';
+import type { Hazard, Incident, VehicleTelemetry } from '@road-safety/contracts';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FLEET, fleetReducer, isOnline } from './fleet-state';
+import { EMPTY_FLEET, type FleetAction, fleetReducer, isOnline } from './fleet-state';
 
 const telemetry: VehicleTelemetry = {
   vehicleId: 'TRK-101',
@@ -67,5 +67,26 @@ describe('fleetReducer', () => {
     });
     expect(state.incidents).toEqual([]);
     expect(state.sentAlerts).toEqual([]);
+  });
+
+  it('shows an alert or warning once, even if the snapshot already had it', () => {
+    const alert = { vehicleId: 'TRK-101', distanceM: 620, incident };
+    const hazard: Hazard = {
+      id: 'hazard-1',
+      vehicleId: 'TRK-101',
+      side: 'LEFT',
+      severity: 'WARNING',
+      source: 'CAMERA',
+      distanceM: 8,
+      objectLabel: 'car',
+      detectedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const actions: FleetAction[] = [
+      { type: 'alertRaised', alert },
+      { type: 'hazardRaised', hazard },
+    ];
+    const state = [...actions, ...actions].reduce(fleetReducer, loaded);
+    expect(state.sentAlerts).toHaveLength(1);
+    expect(state.hazards).toHaveLength(1);
   });
 });

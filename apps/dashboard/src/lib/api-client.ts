@@ -53,11 +53,17 @@ async function send<T>(
   return (await response.json()) as T;
 }
 
+interface GraphqlResult<T> {
+  data?: T | null;
+  errors?: { message: string; extensions?: { code?: string } }[];
+}
+
 async function graphql<T>(token: string, query: string, variables: object = {}): Promise<T> {
-  const result = await send<{ data?: T; errors?: { message: string }[] }>('/graphql', {
-    token,
-    body: { query, variables },
-  });
+  const result = await send<GraphqlResult<T>>('/graphql', { token, body: { query, variables } });
+  // GraphQL reports an expired token in the body of a successful response.
+  if (result.errors?.some(({ extensions }) => extensions?.code === 'UNAUTHENTICATED')) {
+    setSession(null);
+  }
   if (!result.data || result.errors) {
     throw new Error(result.errors?.[0]?.message ?? 'The server sent no data');
   }

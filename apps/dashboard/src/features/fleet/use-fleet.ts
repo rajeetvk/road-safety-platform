@@ -4,7 +4,7 @@ import { io, type Socket } from 'socket.io-client';
 import { API_URL } from '@/config';
 import { fetchFleetSnapshot } from '@/lib/api-client';
 import { errorMessage } from '@/lib/error-message';
-import { EMPTY_FLEET, fleetReducer } from './fleet-state';
+import { EMPTY_FLEET, type FleetAction, fleetReducer } from './fleet-state';
 
 /**
  * Keeps the fleet up to date: loads everything once per connection, then
@@ -18,23 +18,41 @@ export function useFleet(token: string) {
   useEffect(() => {
     const socket: Socket<ServerToClientEvents> = io(API_URL, { auth: { token } });
 
+    // Events that arrive while the snapshot loads are applied after it.
+    // Otherwise the slightly older snapshot would overwrite them.
+    let waiting: FleetAction[] | null = null;
+    const apply = (action: FleetAction) => {
+      if (waiting) waiting.push(action);
+      else dispatch(action);
+    };
+
+    const loadSnapshot = async () => {
+      const arrivedMeanwhile: FleetAction[] = [];
+      waiting = arrivedMeanwhile;
+      try {
+        const snapshot = await fetchFleetSnapshot(token);
+        if (waiting !== arrivedMeanwhile) return; // A newer connection took over.
+        dispatch({ type: 'snapshotLoaded', snapshot, nowMs: Date.now() });
+        setError(null);
+      } catch (reason) {
+        if (waiting !== arrivedMeanwhile) return;
+        setError(errorMessage(reason));
+      }
+      waiting = null;
+      arrivedMeanwhile.forEach(dispatch);
+    };
+
     socket.on('connect', () => {
       setIsConnected(true);
-      fetchFleetSnapshot(token).then(
-        (snapshot) => {
-          setError(null);
-          dispatch({ type: 'snapshotLoaded', snapshot, nowMs: Date.now() });
-        },
-        (reason: unknown) => setError(errorMessage(reason)),
-      );
+      void loadSnapshot();
     });
     socket.on('disconnect', () => setIsConnected(false));
     socket.on('telemetry:updated', (telemetry) =>
-      dispatch({ type: 'telemetryReceived', telemetry, nowMs: Date.now() }),
+      apply({ type: 'telemetryReceived', telemetry, nowMs: Date.now() }),
     );
-    socket.on('hazard:raised', (hazard) => dispatch({ type: 'hazardRaised', hazard }));
-    socket.on('incident:changed', (incident) => dispatch({ type: 'incidentChanged', incident }));
-    socket.on('alert:raised', (alert) => dispatch({ type: 'alertRaised', alert }));
+    socket.on('hazard:raised', (hazard) => apply({ type: 'hazardRaised', hazard }));
+    socket.on('incident:changed', (incident) => apply({ type: 'incidentChanged', incident }));
+    socket.on('alert:raised', (alert) => apply({ type: 'alertRaised', alert }));
 
     return () => {
       socket.disconnect();

@@ -61,6 +61,7 @@ export function fleetReducer(state: FleetState, action: FleetAction): FleetState
         ),
       };
     case 'hazardRaised':
+      if (state.hazards.some(({ id }) => id === action.hazard.id)) return state;
       return { ...state, hazards: [action.hazard, ...state.hazards].slice(0, MAX_HAZARDS) };
     case 'incidentChanged': {
       const { incident } = action;
@@ -82,7 +83,10 @@ export function fleetReducer(state: FleetState, action: FleetAction): FleetState
     case 'alertRaised': {
       const { vehicleId, distanceM, incident } = action.alert;
       const alert = { incidentId: incident.id, vehicleId, distanceM };
-      return { ...state, sentAlerts: [...state.sentAlerts, alert] };
+      const others = state.sentAlerts.filter(
+        (sent) => sent.incidentId !== alert.incidentId || sent.vehicleId !== vehicleId,
+      );
+      return { ...state, sentAlerts: [alert, ...others] };
     }
   }
 }
