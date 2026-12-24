@@ -42,6 +42,8 @@ async function send<T>(
       ...(token && { Authorization: `Bearer ${token}` }),
     },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error('The server cannot be reached');
   });
   if (response.status === 401 && token) setSession(null);
   if (!response.ok) {

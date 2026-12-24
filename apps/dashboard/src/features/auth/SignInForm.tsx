@@ -5,24 +5,33 @@ import { signIn } from '@/lib/api-client';
 import { errorMessage } from '@/lib/error-message';
 import { setSession } from '@/lib/session';
 
-async function submit(_previous: string | null, form: FormData): Promise<string | null> {
+interface FormState {
+  /** React empties the form after a submit, so the username is put back. */
+  username: string;
+  error: string | null;
+}
+
+async function submit(_previous: FormState, form: FormData): Promise<FormState> {
+  const username = form.get('username') as string;
   try {
-    const session = await signIn({
-      username: form.get('username') as string,
-      password: form.get('password') as string,
-    });
-    if (session.user.role !== 'OPERATOR') return 'This dashboard is for operators only.';
+    const session = await signIn({ username, password: form.get('password') as string });
+    if (session.user.role !== 'OPERATOR') {
+      return { username, error: 'This dashboard is for operators only.' };
+    }
     setSession(session);
-    return null;
+    return { username, error: null };
   } catch (error) {
-    return errorMessage(error);
+    return { username, error: errorMessage(error) };
   }
 }
 
 const INPUT_CLASS = 'w-full rounded-md border border-line bg-raised px-3 py-2 text-ink';
 
 export function SignInForm() {
-  const [error, action, isPending] = useActionState(submit, null);
+  const [{ username, error }, action, isPending] = useActionState(submit, {
+    username: '',
+    error: null,
+  });
 
   return (
     <main className="grid min-h-dvh place-items-center p-6">
@@ -30,7 +39,13 @@ export function SignInForm() {
         <h1 className="text-xl font-semibold">Road Safety Control Room</h1>
         <label className="block space-y-1 text-sm text-muted">
           <span>Username</span>
-          <input name="username" autoComplete="username" required className={INPUT_CLASS} />
+          <input
+            name="username"
+            defaultValue={username}
+            autoComplete="username"
+            required
+            className={INPUT_CLASS}
+          />
         </label>
         <label className="block space-y-1 text-sm text-muted">
           <span>Password</span>
