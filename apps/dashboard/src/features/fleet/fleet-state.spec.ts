@@ -21,6 +21,17 @@ const incident: Incident = {
   occurredAt: '2026-01-01T00:00:00.000Z',
 };
 
+const hazard: Hazard = {
+  id: 'hazard-1',
+  vehicleId: 'TRK-101',
+  side: 'LEFT',
+  severity: 'WARNING',
+  source: 'CAMERA',
+  distanceM: 8,
+  objectLabel: 'car',
+  detectedAt: '2026-01-01T00:00:00.000Z',
+};
+
 const loaded = fleetReducer(EMPTY_FLEET, {
   type: 'snapshotLoaded',
   nowMs: 0,
@@ -71,16 +82,6 @@ describe('fleetReducer', () => {
 
   it('shows an alert or warning once, even if the snapshot already had it', () => {
     const alert = { vehicleId: 'TRK-101', distanceM: 620, incident };
-    const hazard: Hazard = {
-      id: 'hazard-1',
-      vehicleId: 'TRK-101',
-      side: 'LEFT',
-      severity: 'WARNING',
-      source: 'CAMERA',
-      distanceM: 8,
-      objectLabel: 'car',
-      detectedAt: '2026-01-01T00:00:00.000Z',
-    };
     const actions: FleetAction[] = [
       { type: 'alertRaised', alert },
       { type: 'hazardRaised', hazard },
@@ -88,5 +89,18 @@ describe('fleetReducer', () => {
     const state = [...actions, ...actions].reduce(fleetReducer, loaded);
     expect(state.sentAlerts).toHaveLength(1);
     expect(state.hazards).toHaveLength(1);
+  });
+
+  it('sorts a report that arrives late by the time it happened', () => {
+    const earlier = '2025-12-31T23:59:00.000Z';
+    const actions: FleetAction[] = [
+      { type: 'hazardRaised', hazard },
+      { type: 'hazardRaised', hazard: { ...hazard, id: 'late', detectedAt: earlier } },
+      { type: 'incidentChanged', incident },
+      { type: 'incidentChanged', incident: { ...incident, id: 'late', occurredAt: earlier } },
+    ];
+    const state = actions.reduce(fleetReducer, loaded);
+    expect(state.hazards.map(({ id }) => id)).toEqual(['hazard-1', 'late']);
+    expect(state.incidents.map(({ id }) => id)).toEqual(['incident-1', 'late']);
   });
 });

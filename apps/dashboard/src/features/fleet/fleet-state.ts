@@ -37,6 +37,10 @@ export const EMPTY_FLEET: FleetState = {
 export const isOnline = (vehicle: FleetVehicle, nowMs: number) =>
   vehicle.lastHeardMs !== null && nowMs - vehicle.lastHeardMs < ONLINE_WINDOW_MS;
 
+/** A report can arrive late, after a lost connection, so the order of arrival is not enough. */
+const newestFirst = <T>(items: T[], timeOf: (item: T) => string) =>
+  items.toSorted((a, b) => Date.parse(timeOf(b)) - Date.parse(timeOf(a)));
+
 export function fleetReducer(state: FleetState, action: FleetAction): FleetState {
   switch (action.type) {
     case 'snapshotLoaded': {
@@ -62,7 +66,13 @@ export function fleetReducer(state: FleetState, action: FleetAction): FleetState
       };
     case 'hazardRaised':
       if (state.hazards.some(({ id }) => id === action.hazard.id)) return state;
-      return { ...state, hazards: [action.hazard, ...state.hazards].slice(0, MAX_HAZARDS) };
+      return {
+        ...state,
+        hazards: newestFirst(
+          [action.hazard, ...state.hazards],
+          ({ detectedAt }) => detectedAt,
+        ).slice(0, MAX_HAZARDS),
+      };
     case 'incidentChanged': {
       const { incident } = action;
       if (incident.status === 'RESOLVED') {
@@ -77,7 +87,7 @@ export function fleetReducer(state: FleetState, action: FleetAction): FleetState
         ...state,
         incidents: isKnown
           ? state.incidents.map((existing) => (existing.id === incident.id ? incident : existing))
-          : [incident, ...state.incidents],
+          : newestFirst([incident, ...state.incidents], ({ occurredAt }) => occurredAt),
       };
     }
     case 'alertRaised': {

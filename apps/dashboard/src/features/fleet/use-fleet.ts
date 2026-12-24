@@ -4,7 +4,10 @@ import { io, type Socket } from 'socket.io-client';
 import { API_URL } from '@/config';
 import { fetchFleetSnapshot } from '@/lib/api-client';
 import { errorMessage } from '@/lib/error-message';
+import { setSession } from '@/lib/session';
 import { EMPTY_FLEET, type FleetAction, fleetReducer } from './fleet-state';
+
+const RETRY_MS = 5_000;
 
 /**
  * Keeps the fleet up to date: loads everything once per connection, then
@@ -21,12 +24,14 @@ export function useFleet(token: string) {
     // Events that arrive while the snapshot loads are applied after it.
     // Otherwise the slightly older snapshot would overwrite them.
     let waiting: FleetAction[] | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const apply = (action: FleetAction) => {
       if (waiting) waiting.push(action);
       else dispatch(action);
     };
 
     const loadSnapshot = async () => {
+      clearTimeout(retryTimer);
       const arrivedMeanwhile: FleetAction[] = [];
       waiting = arrivedMeanwhile;
       try {
@@ -37,6 +42,7 @@ export function useFleet(token: string) {
       } catch (reason) {
         if (waiting !== arrivedMeanwhile) return;
         setError(errorMessage(reason));
+        retryTimer = setTimeout(() => void loadSnapshot(), RETRY_MS);
       }
       waiting = null;
       arrivedMeanwhile.forEach(dispatch);
@@ -46,7 +52,11 @@ export function useFleet(token: string) {
       setIsConnected(true);
       void loadSnapshot();
     });
-    socket.on('disconnect', () => setIsConnected(false));
+    socket.on('disconnect', (reason) => {
+      setIsConnected(false);
+      // The server only closes a connection itself when the token is not valid.
+      if (reason === 'io server disconnect') setSession(null);
+    });
     socket.on('telemetry:updated', (telemetry) =>
       apply({ type: 'telemetryReceived', telemetry, nowMs: Date.now() }),
     );
@@ -55,6 +65,8 @@ export function useFleet(token: string) {
     socket.on('alert:raised', (alert) => apply({ type: 'alertRaised', alert }));
 
     return () => {
+      clearTimeout(retryTimer);
+      waiting = [];
       socket.disconnect();
     };
   }, [token]);
