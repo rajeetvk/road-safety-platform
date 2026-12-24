@@ -1,6 +1,6 @@
 import type { Hazard, NearbyAlert, ServerToClientEvents } from '@road-safety/contracts';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { API_URL } from '../../config';
 
@@ -12,10 +12,12 @@ const vibrate = (type: Haptics.NotificationFeedbackType) =>
   void Haptics.notificationAsync(type).catch(() => undefined);
 
 /** Receives warnings and nearby alerts for this driver's vehicle. */
-export function useDriverEvents(token: string) {
+export function useDriverEvents(token: string, onSessionExpired: () => void) {
   const [isConnected, setIsConnected] = useState(false);
   const [hazard, setHazard] = useState<Hazard | null>(null);
   const [alerts, setAlerts] = useState<NearbyAlert[]>([]);
+
+  const handleExpired = useEffectEvent(onSessionExpired);
 
   useEffect(() => {
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
@@ -25,13 +27,21 @@ export function useDriverEvents(token: string) {
     });
 
     socket.on('connect', () => setIsConnected(true));
-    socket.on('disconnect', () => setIsConnected(false));
+    socket.on('disconnect', (reason) => {
+      setIsConnected(false);
+      // The server only closes a connection itself when the token is not valid.
+      if (reason === 'io server disconnect') handleExpired();
+    });
     socket.on('hazard:raised', (raised) => {
       setHazard(raised);
       vibrate(Haptics.NotificationFeedbackType.Error);
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => setHazard(null), HAZARD_VISIBLE_MS);
     });
+    socket.on('alerts:current', (current) => setAlerts(current.slice(0, MAX_ALERTS)));
+    socket.on('incident:resolved', (incidentId) =>
+      setAlerts((current) => current.filter(({ incident }) => incident.id !== incidentId)),
+    );
     socket.on('alert:raised', (alert) => {
       setAlerts((current) => [alert, ...current].slice(0, MAX_ALERTS));
       vibrate(Haptics.NotificationFeedbackType.Warning);

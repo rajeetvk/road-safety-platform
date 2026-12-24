@@ -25,13 +25,16 @@ export type SentAlert = AlertedVehicle & AlertedIncident;
 export class AlertsRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  findForOpenIncidents(): Promise<SentAlert[]> {
+  /** Newest first. Without a vehicle id, for all vehicles. */
+  findForOpenIncidents(vehicleId: string | null = null): Promise<SentAlert[]> {
     return this.db.query<SentAlert>(
       `SELECT a.incident_id AS "incidentId", a.vehicle_id AS "vehicleId",
               a.distance_m AS "distanceM"
        FROM incident_alerts a
        JOIN incidents i ON i.id = a.incident_id AND i.status <> 'RESOLVED'
-       ORDER BY a.created_at`,
+       WHERE $1::text IS NULL OR a.vehicle_id = $1
+       ORDER BY a.created_at DESC`,
+      [vehicleId],
     );
   }
 

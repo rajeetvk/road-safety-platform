@@ -9,4 +9,8 @@ export interface ServerToClientEvents {
   'hazard:raised': (hazard: Hazard) => void;
   'incident:changed': (incident: Incident) => void;
   'alert:raised': (alert: NearbyAlert) => void;
+  /** Sent to a driver on every connection, so an alert is not missed while offline. */
+  'alerts:current': (alerts: NearbyAlert[]) => void;
+  /** Tells drivers to remove the alerts about this incident. */
+  'incident:resolved': (incidentId: string) => void;
 }

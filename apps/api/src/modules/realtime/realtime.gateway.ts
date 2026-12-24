@@ -9,6 +9,7 @@ import type {
 } from '@road-safety/contracts';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 import { DomainEvent } from '../../common/events/domain-events.js';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { TokenService } from '../auth/token.service.js';
 
 const OPERATORS_ROOM = 'operators';
@@ -20,9 +21,12 @@ export class RealtimeGateway implements OnGatewayConnection {
   @WebSocketServer()
   private readonly server: Server<DefaultEventsMap, ServerToClientEvents>;
 
-  constructor(private readonly tokens: TokenService) {}
+  constructor(
+    private readonly tokens: TokenService,
+    private readonly alerts: AlertsService,
+  ) {}
 
-  async handleConnection(socket: Socket): Promise<void> {
+  async handleConnection(socket: Socket<DefaultEventsMap, ServerToClientEvents>): Promise<void> {
     const { token } = socket.handshake.auth as { token?: unknown };
     const user = typeof token === 'string' ? await this.tokens.verify(token) : null;
 
@@ -30,6 +34,7 @@ export class RealtimeGateway implements OnGatewayConnection {
       await socket.join(OPERATORS_ROOM);
     } else if (user?.vehicleId) {
       await socket.join(vehicleRoom(user.vehicleId));
+      socket.emit('alerts:current', await this.alerts.listForVehicle(user.vehicleId));
     } else {
       socket.disconnect(true);
     }
@@ -49,6 +54,8 @@ export class RealtimeGateway implements OnGatewayConnection {
   @OnEvent(DomainEvent.IncidentStatusChanged)
   onIncident(incident: Incident): void {
     this.toOperatorsAnd(incident.vehicleId).emit('incident:changed', incident);
+    // Any driver may have been alerted, so all are told. The id reveals nothing.
+    if (incident.status === 'RESOLVED') this.server.emit('incident:resolved', incident.id);
   }
 
   @OnEvent(DomainEvent.AlertRaised)

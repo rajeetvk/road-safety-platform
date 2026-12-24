@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { ALERT_RADIUS_M, type Incident, type VehicleTelemetry } from '@road-safety/contracts';
+import {
+  ALERT_RADIUS_M,
+  type Incident,
+  type NearbyAlert,
+  type VehicleTelemetry,
+} from '@road-safety/contracts';
 import { DomainEventBus } from '../../common/events/domain-event-bus.js';
 import { DomainEvent } from '../../common/events/domain-events.js';
 import { IncidentsService } from '../incidents/incidents.service.js';
@@ -17,6 +22,18 @@ export class AlertsService {
 
   listForOpenIncidents(): Promise<SentAlert[]> {
     return this.repository.findForOpenIncidents();
+  }
+
+  /** What a driver must still know about, for example after a lost connection. */
+  async listForVehicle(vehicleId: string): Promise<NearbyAlert[]> {
+    const alerts = await this.repository.findForOpenIncidents(vehicleId);
+    return Promise.all(
+      alerts.map(async ({ incidentId, distanceM }) => ({
+        vehicleId,
+        distanceM,
+        incident: await this.incidents.getById(incidentId),
+      })),
+    );
   }
 
   /** Vehicles that are already nearby when the incident happens. */

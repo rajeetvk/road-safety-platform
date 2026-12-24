@@ -20,7 +20,7 @@ export function TripScreen({ session, onSignOut }: Props) {
   const [isTripRunning, setIsTripRunning] = useState(false);
   const [isVideoVisible, setIsVideoVisible] = useState(false);
 
-  const { isConnected, hazard, alerts } = useDriverEvents(session.token);
+  const { isConnected, hazard, alerts } = useDriverEvents(session.token, onSignOut);
   const { latest, problem } = useLocationTracking(session, isTripRunning);
   const { status, report } = useIncidentReport(session);
 

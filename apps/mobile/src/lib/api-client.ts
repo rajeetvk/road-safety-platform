@@ -20,8 +20,13 @@ async function post(path: string, body: unknown, token?: string): Promise<Respon
       },
       body: JSON.stringify(body),
       signal: abort.signal,
+    }).catch(() => {
+      throw new Error('The server cannot be reached.');
     });
-    if (!response.ok) throw new Error(`Server answered ${response.status}`);
+    if (response.status === 401) {
+      throw new Error(token ? 'Please sign in again.' : 'Wrong username or password');
+    }
+    if (!response.ok) throw new Error(`The server answered ${response.status}.`);
     return response;
   } finally {
     clearTimeout(timer);

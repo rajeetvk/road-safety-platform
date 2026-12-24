@@ -32,7 +32,8 @@ export function useLocationTracking({ token, vehicleId }: DriverSession, isTripR
       setLatest(report);
       sendTelemetry(token, vehicleId, report).then(
         () => isCurrent && setProblem(null),
-        () => isCurrent && setProblem('No connection. Your position is not being shared.'),
+        (reason: unknown) =>
+          isCurrent && setProblem(`Your position is not being shared. ${errorMessage(reason)}`),
       );
     };
 
