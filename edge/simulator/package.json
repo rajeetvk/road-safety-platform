@@ -1,0 +1,21 @@
+{
+  "name": "@road-safety/simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Virtual vehicles that send realistic sensor data over MQTT",
+  "type": "module",
+  "scripts": {
+    "start": "tsx --env-file=../../.env src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@road-safety/contracts": "*",
+    "@road-safety/safety-core": "*",
+    "mqtt": "^5.18.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0"
+  }
+}
